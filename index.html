@@ -1,9 +1,10 @@
+```html
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>壘球／棒球揮棒軌跡與擊球紀錄工具</title>
+  <title>壘球／棒球揮棒軌跡與擊球紀錄工具（側拍專注版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
   <style>
@@ -215,7 +216,7 @@
 </head>
 <body class="p-2 max-w-3xl mx-auto space-y-2">
 
-  <!-- 頂部精簡設定列 -->
+  <!-- 頂部精簡設定列（專注側拍） -->
   <div class="panel flex flex-wrap items-center justify-between gap-1.5">
     <div class="flex flex-wrap items-center gap-1">
       <button type="button" id="sportSoftballBtn" class="pill-btn active-amber">壘球</button>
@@ -237,10 +238,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-1">
-      <button type="button" data-view="auto" class="view-btn pill-btn active-blue">自動</button>
-      <button type="button" data-view="side" class="view-btn pill-btn">側拍</button>
-      <button type="button" data-view="angle45" class="view-btn pill-btn">斜拍45°</button>
-      <button type="button" data-view="back" class="view-btn pill-btn">後拍</button>
+      <span class="pill-btn active-blue cursor-default">側拍專注模式</span>
       <label for="videoInput" class="pill-btn border-cyan-500/60 text-cyan-300 cursor-pointer ml-1">換片</label>
       <input type="file" id="videoInput" class="hidden" />
     </div>
@@ -256,13 +254,13 @@
 
     <div id="uploadOverlay" class="upload-overlay">
       <label for="videoInput" class="cursor-pointer bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-5 py-3 rounded-xl shadow-lg text-sm transition active:scale-95">
-        📁 上傳打擊影片
+        📁 上傳側拍打擊影片
       </label>
       <p class="text-[11px] text-slate-400 mt-2">支援 MP4 / MOV / WebM，載入後立即顯示第一幀</p>
     </div>
   </div>
 
-  <!-- 標記工具列（含水平線校準） -->
+  <!-- 標記工具列（含水平線傾角校準） -->
   <div class="panel flex flex-wrap items-center justify-between gap-1.5">
     <div class="flex flex-wrap items-center gap-1">
       <button type="button" id="toolHeadBtn" class="tool-btn tool-head active">• 標記棒頭</button>
@@ -274,20 +272,15 @@
 
     <div class="flex flex-wrap items-center gap-1">
       <button type="button" id="autoInterpBtn" class="pill-btn border-cyan-500/60 text-cyan-200">✨ 補間棒頭</button>
-      <button type="button" id="scanPoseBtn" class="pill-btn border-sky-500/60 text-sky-200">🦴 掃描骨架</button>
+      <button type="button" id="scanPoseBtn" class="pill-btn border-sky-500/60 text-sky-200">🦴 掃描骨架(高精度)</button>
       <button type="button" id="clearRoiBtn" class="pill-btn border-yellow-500/50 text-yellow-200">清除關注區</button>
       <button type="button" id="togglePoseBtn" class="pill-btn active-blue">骨架:開</button>
       <button type="button" id="toggleTrailBtn" class="pill-btn active-amber">軌跡:開</button>
       <button type="button" id="toggleLevelBtn" class="pill-btn active-amber">水平線:開</button>
       <label class="text-[11px] text-slate-300 flex items-center gap-1">
         傾角
-        <input id="levelAngleInput" type="range" min="-15" max="15" step="0.5" value="0" class="w-14" />
+        <input id="levelAngleInput" type="range" min="-15" max="15" step="0.5" value="0" class="w-16" />
         <span id="levelAngleVal" class="text-amber-300 font-bold w-8">0.0°</span>
-      </label>
-      <label id="trapezoidWrap" class="text-[11px] text-slate-300 flex items-center gap-1">
-        梯形
-        <input id="trapezoidInput" type="range" min="-30" max="30" step="1" value="0" class="w-14" />
-        <span id="trapezoidVal" class="text-sky-300 font-bold w-8">0%</span>
       </label>
       <button type="button" id="clearMarksBtn" class="pill-btn text-red-300 border-red-500/40">清空標記</button>
     </div>
@@ -299,6 +292,234 @@
       <div class="flex items-center gap-1.5">
         <span class="text-slate-300">目前：<strong id="currentTimeLabel" class="text-amber-300">0.000s</strong></span>
         <button type="button" id="setStartBtn" class="pill-btn py-0.5 px-2 text-[10px] border-amber-500/60 text-amber-200">設為起點</button>
+        <button type="button" id="setEndBtn" class="pill-btn py-0.5 px-2 text-[10px] border-amber-500/60 text-amber-200">設為終點</button>
+      </div>
+      <div class="flex items-center gap-1">
+        <button type="button" id="prevFrameBtn" class="pill-btn py-0.5 px-2">◀ -1格</button>
+        <button type="button" id="playPauseBtn" class="pill-btn py-0.5 px-2.5 active-amber">▶ 播放</button>
+        <button type="button" id="nextFrameBtn" class="pill-btn py-0.5 px-2">+1格 ▶</button>
+      </div>
+    </div>
+
+    <input id="timeSlider" type="range" min="0" max="10" step="0.001" value="0" class="w-full" />
+
+    <!-- 雙滑桿裁切區間 -->
+    <div class="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
+      <div class="flex items-center gap-1 flex-1 min-w-[130px]">
+        <span>起點 <strong id="startSecLabel" class="text-cyan-300">0.00s</strong></span>
+        <input id="startSlider" type="range" min="0" max="10" step="0.05" value="0" class="flex-1" />
+      </div>
+      <div class="flex items-center gap-1 flex-1 min-w-[130px]">
+        <span>終點 <strong id="endSecLabel" class="text-cyan-300">10.00s</strong></span>
+        <input id="endSlider" type="range" min="0" max="10" step="0.05" value="10" class="flex-1" />
+      </div>
+    </div>
+  </div>
+
+  <!-- 分析、倍速與下載列 -->
+  <div class="panel flex flex-wrap items-center justify-between gap-1.5">
+    <div class="flex items-center gap-1">
+      <span class="text-[11px] text-slate-400">重播倍速:</span>
+      <button type="button" data-speed="0.25" class="speed-btn pill-btn">0.25x</button>
+      <button type="button" data-speed="0.5" class="speed-btn pill-btn active-amber">0.5x</button>
+      <button type="button" data-speed="1" class="speed-btn pill-btn">1.0x</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button type="button" id="analyzeBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-3 py-1.5 rounded-lg shadow active:scale-95">
+        ▶ 計算速度與關鍵格重播 (加速→擊球→收棒)
+      </button>
+      <button type="button" id="downloadVideoBtn" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow active:scale-95">
+        ⬇ 下載影片
+      </button>
+      <label for="videoInput" class="bg-slate-700 hover:bg-slate-600 text-slate-100 font-bold text-xs px-2.5 py-1.5 rounded-lg border border-slate-500 cursor-pointer active:scale-95">
+        🔄 重新上傳影片
+      </label>
+      <button type="button" id="saveRecordBtn" disabled class="bg-emerald-600 disabled:opacity-40 text-white font-bold text-xs px-2.5 py-1.5 rounded-lg">
+        💾 儲存紀錄
+      </button>
+    </div>
+  </div>
+
+  <!-- 運科數據卡 -->
+  <div class="panel space-y-1.5">
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+      <div class="stat-card border-amber-500/40">
+        <div class="stat-label">峰值揮棒速度 (Peak)</div>
+        <div id="statPeakKmh" class="stat-val text-amber-300">-- <span class="stat-unit">km/h</span></div>
+        <div id="statPeakMph" class="stat-unit">-- mph</div>
+      </div>
+      <div class="stat-card border-amber-500/30">
+        <div class="stat-label">平均揮棒速度 (Avg)</div>
+        <div id="statAvgKmh" class="stat-val text-amber-200">-- <span class="stat-unit">km/h</span></div>
+        <div id="statAvgMph" class="stat-unit">-- mph</div>
+      </div>
+      <div class="stat-card border-purple-500/40">
+        <div class="stat-label">攻擊仰角 (Attack Angle)</div>
+        <div id="statAttackAngle" class="stat-val text-purple-300">-- <span class="stat-unit">°</span></div>
+        <div class="stat-unit">已套用傾角校正</div>
+      </div>
+      <div class="stat-card border-cyan-500/40">
+        <div class="stat-label">區間標記影格</div>
+        <div id="statFrameCount" class="stat-val text-cyan-300">0 <span class="stat-unit">格</span></div>
+        <div id="calibStatusLabel" class="stat-unit">預設比例估算</div>
+      </div>
+      <div class="stat-card border-emerald-500/40">
+        <div class="stat-label">擊球初速 (Exit Velo)</div>
+        <div id="statExitVelo" class="stat-val text-emerald-300">-- <span class="stat-unit">km/h</span></div>
+        <div id="statExitVeloMph" class="stat-unit">用「⚪ 標記球」點 ≥2 格</div>
+      </div>
+      <div class="stat-card border-emerald-500/40">
+        <div class="stat-label">擊球仰角 (Launch Angle)</div>
+        <div id="statLaunchAngle" class="stat-val text-emerald-300">-- <span class="stat-unit">°</span></div>
+        <div class="stat-unit">已套用水平線傾角校正</div>
+      </div>
+    </div>
+
+    <div class="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700 text-emerald-300">
+      <strong>● 側拍專注模式</strong>：已停用斜拍／後拍誤差干擾。關鍵格會優先對齊<strong>揮棒加速 → 擊球瞬間（峰值速度） → 收棒</strong>，慢動作重播已啟用鄰近骨架自動補齊。
+    </div>
+  </div>
+
+  <!-- 歷次打擊紀錄表 -->
+  <div class="panel space-y-1.5">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-xs font-extrabold text-slate-200">📋 歷次揮棒紀錄 (LocalStorage)</h2>
+      <button type="button" id="exportCsvBtn" class="pill-btn border-emerald-500/60 text-emerald-300">匯出 CSV</button>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-[11px] text-left border-collapse">
+        <thead>
+          <tr class="text-slate-400 border-b border-slate-700">
+            <th class="py-1 pr-2">時間</th>
+            <th class="py-1 pr-2">球種/棒長</th>
+            <th class="py-1 pr-2">峰值速度</th>
+            <th class="py-1 pr-2">平均速度</th>
+            <th class="py-1 pr-2">仰角</th>
+            <th class="py-1 pr-2">擊球初速</th>
+            <th class="py-1">操作</th>
+          </tr>
+        </thead>
+        <tbody id="recordsTbody" class="divide-y divide-slate-800"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const video = document.getElementById('sourceVideo');
+      const canvas = document.getElementById('outputCanvas');
+      const ctx = canvas.getContext('2d');
+      const uploadOverlay = document.getElementById('uploadOverlay');
+      const videoInput = document.getElementById('videoInput');
+      const alertBanner = document.getElementById('alertBanner');
+      const toastEl = document.getElementById('toast');
+
+      const sportSoftballBtn = document.getElementById('sportSoftballBtn');
+      const sportBaseballBtn = document.getElementById('sportBaseballBtn');
+      const handRightBtn = document.getElementById('handRightBtn');
+      const handLeftBtn = document.getElementById('handLeftBtn');
+      const batLengthInput = document.getElementById('batLengthInput');
+      const drillBtns = document.querySelectorAll('.drill-btn');
+
+      const toolHeadBtn = document.getElementById('toolHeadBtn');
+      const toolKnobBtn = document.getElementById('toolKnobBtn');
+      const toolBallBtn = document.getElementById('toolBallBtn');
+      const toolRoiBtn = document.getElementById('toolRoiBtn');
+      const toolEraseBtn = document.getElementById('toolEraseBtn');
+      const autoInterpBtn = document.getElementById('autoInterpBtn');
+      const scanPoseBtn = document.getElementById('scanPoseBtn');
+      const clearRoiBtn = document.getElementById('clearRoiBtn');
+      const togglePoseBtn = document.getElementById('togglePoseBtn');
+      const toggleTrailBtn = document.getElementById('toggleTrailBtn');
+      const toggleLevelBtn = document.getElementById('toggleLevelBtn');
+      const levelAngleInput = document.getElementById('levelAngleInput');
+      const levelAngleVal = document.getElementById('levelAngleVal');
+      const clearMarksBtn = document.getElementById('clearMarksBtn');
+
+      const currentTimeLabel = document.getElementById('currentTimeLabel');
+      const setStartBtn = document.getElementById('setStartBtn');
+      const setEndBtn = document.getElementById('setEndBtn');
+      const prevFrameBtn = document.getElementById('prevFrameBtn');
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const nextFrameBtn = document.getElementById('nextFrameBtn');
+      const timeSlider = document.getElementById('timeSlider');
+      const startSlider = document.getElementById('startSlider');
+      const endSlider = document.getElementById('endSlider');
+      const startSecLabel = document.getElementById('startSecLabel');
+      const endSecLabel = document.getElementById('endSecLabel');
+
+      const speedBtns = document.querySelectorAll('.speed-btn');
+      const analyzeBtn = document.getElementById('analyzeBtn');
+      const downloadVideoBtn = document.getElementById('downloadVideoBtn');
+      const saveRecordBtn = document.getElementById('saveRecordBtn');
+      const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const recordsTbody = document.getElementById('recordsTbody');
+
+      // 狀態變數
+      const STORAGE_KEY = 'swing_tracker_records_v4';
+      let hasVideo = false;
+      let currentFileName = '';
+      let durationSec = 10;
+      let startSec = 0;
+      let endSec = 10;
+      let playbackSpeed = 0.5;
+      let isPlaying = false;
+      let isReplayingAnalysis = false;
+      let activeTool = 'head';
+      let roiBox = null;
+      let isDrawingRoi = false;
+      let roiStart = null;
+      const roiCanvas = document.createElement('canvas');
+      const roiCtx = roiCanvas.getContext('2d');
+      let showPose = true;
+      let showTrail = true;
+      let showLevel = true;
+      let levelAngleDeg = 0;
+
+      let sportMode = '壘球';
+      let handedness = '右打';
+      let drillMode = 'T座';
+      let metersPerPx = 0.0022;
+      let isCalibrated = false;
+      let inRangeCount = 0;
+      let peakSpeedKmh = 0;
+      let peakSpeedTime = null;
+      let avgSpeedKmh = 0;
+
+      const headPoints = new Map();
+      const knobPoints = new Map();
+      const ballPoints = new Map();
+      const poseFrames = new Map();
+      const speedByKey = new Map();
+      let poseModel = null;
+      let poseReady = false;
+      let isScanningPose = false;
+      let attackAngleDeg = null;
+      let exitVeloKmh = null;
+      let launchAngleDeg = null;
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function showAlert(msg) {
+        if (!msg) {
+          alertBanner.classList.add('hidden');
+          alertBanner.textContent = '';
+          return;
+        }
+        alertBanner.textContent = msg;
+        alertBanner.classList.remove('hidden');
+      }
+
+      fpill-btn py-0.5 px-2 text-[10px] border-amber-500/60 text-amber-200">設為起點</button>
         <button type="button" id="setEndBtn" class="pill-btn py-0.5 px-2 text-[10px] border-amber-500/60 text-amber-200">設為終點</button>
       </div>
       <div class="flex items-center gap-1">
