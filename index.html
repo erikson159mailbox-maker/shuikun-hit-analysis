@@ -6,6 +6,7 @@
   <title>壘球／棒球揮棒軌跡與擊球紀錄工具（側拍專注版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
     :root {
       --bg: #0b1120;
@@ -271,6 +272,8 @@
 
     <div class="flex flex-wrap items-center gap-1">
       <button type="button" id="autoInterpBtn" class="pill-btn border-cyan-500/60 text-cyan-200">✨ 補間棒頭</button>
+      <button type="button" id="autoTrackHeadBtn" class="pill-btn border-amber-500/70 text-amber-200">🎯 自動追棒頭</button>
+      <button type="button" id="autoTrackBallBtn" class="pill-btn border-emerald-500/70 text-emerald-200">🟢 自動追球</button>
       <button type="button" id="scanPoseBtn" class="pill-btn border-sky-500/60 text-sky-200">🦴 掃描骨架(高精度)</button>
       <button type="button" id="clearRoiBtn" class="pill-btn border-yellow-500/50 text-yellow-200">清除關注區</button>
       <button type="button" id="togglePoseBtn" class="pill-btn active-blue">骨架:開</button>
@@ -380,11 +383,81 @@
     </div>
   </div>
 
+  <!-- 球探進階數據報告（付費解鎖預覽區） -->
+  <div class="panel space-y-2 relative overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        <h2 class="text-xs font-extrabold text-amber-300">📊 球探進階數據報告</h2>
+        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200">PRO 付費解鎖</span>
+      </div>
+      <button type="button" id="toggleProPreviewBtn" class="pill-btn border-amber-500/60 text-amber-200 text-[10px] py-0.5">
+        🔓 預覽解鎖數據 (Demo)
+      </button>
+    </div>
+
+    <div id="proMetricsWrapper" class="relative">
+      <div id="proMetricsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 transition-all duration-300 blur-[4px] select-none pointer-events-none">
+        <div class="stat-card border-amber-500/30">
+          <div class="stat-label">出棒時間 (Time to Contact)</div>
+          <div id="proTimeToContact" class="stat-val text-amber-200 text-base">-- <span class="stat-unit">s</span></div>
+          <div class="stat-unit">目標: &lt; 0.16s</div>
+        </div>
+        <div class="stat-card border-emerald-500/30">
+          <div class="stat-label">預估飛行距離 (Carry)</div>
+          <div id="proCarryDist" class="stat-val text-emerald-300 text-base">-- <span class="stat-unit">m</span></div>
+          <div id="proBattedType" class="stat-unit">擊球類型: --</div>
+        </div>
+        <div class="stat-card border-cyan-500/30">
+          <div class="stat-label">甜蜜點轉換率 (Smash)</div>
+          <div id="proSmashFactor" class="stat-val text-cyan-300 text-base">--</div>
+          <div class="stat-unit">初速 ÷ 揮速｜理想 &gt; 1.10</div>
+        </div>
+        <div class="stat-card border-purple-500/30">
+          <div class="stat-label">揮棒鞭甩比 (Whip Ratio)</div>
+          <div id="proWhipRatio" class="stat-val text-purple-300 text-base">--</div>
+          <div class="stat-unit">棒頭 ÷ 棒尾｜理想 2.0x–3.5x</div>
+        </div>
+        <div class="stat-card border-sky-500/30">
+          <div class="stat-label">前腳膝蓋角 (Lead Knee)</div>
+          <div id="proLeadKnee" class="stat-val text-sky-300 text-base">-- <span class="stat-unit">°</span></div>
+          <div class="stat-unit">擊球瞬間｜理想 150°–175°</div>
+        </div>
+        <div class="stat-card border-sky-500/30">
+          <div class="stat-label">軀幹前傾角 (Trunk Lean)</div>
+          <div id="proTrunkLean" class="stat-val text-sky-200 text-base">-- <span class="stat-unit">°</span></div>
+          <div class="stat-unit">肩髖夾角｜理想 10°–25°</div>
+        </div>
+        <div class="stat-card border-indigo-500/30">
+          <div class="stat-label">頭部穩定度 (Head Drift)</div>
+          <div id="proHeadDrift" class="stat-val text-indigo-300 text-base">-- <span class="stat-unit">cm</span></div>
+          <div class="stat-unit">理想位移 &lt; 8cm</div>
+        </div>
+        <div class="stat-card border-rose-500/30">
+          <div class="stat-label">20–80 綜合球探評分</div>
+          <div id="proScoutGrade" class="stat-val text-rose-300 text-base">-- <span class="stat-unit">/ 80</span></div>
+          <div class="stat-unit">50 為同級平均</div>
+        </div>
+      </div>
+
+      <!-- 付費解鎖遮罩 -->
+      <div id="proLockOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/55 rounded-lg p-3 text-center">
+        <div class="text-amber-300 font-extrabold text-xs mb-1">🔒 解鎖完整球探進階報告</div>
+        <div class="text-[11px] text-slate-200 mb-2">包含出棒時間、飛行距離、Smash Factor、骨架角度與 20–80 評分</div>
+        <button type="button" id="unlockProBtn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-1.5 rounded-lg shadow active:scale-95">
+          立即升級 Pro 解鎖
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 歷次打擊紀錄表 -->
   <div class="panel space-y-1.5">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-xs font-extrabold text-slate-200">📋 歷次揮棒紀錄 (LocalStorage)</h2>
-      <button type="button" id="exportCsvBtn" class="pill-btn border-emerald-500/60 text-emerald-300">匯出 CSV</button>
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="exportYoloBtn" class="pill-btn border-amber-500/60 text-amber-300">📦 匯出 YOLO 訓練資料</button>
+        <button type="button" id="exportCsvBtn" class="pill-btn border-emerald-500/60 text-emerald-300">匯出 CSV</button>
+      </div>
     </div>
     <div class="overflow-x-auto">
       <table class="w-full text-[11px] text-left border-collapse">
@@ -429,6 +502,8 @@
       const toolRoiBtn = document.getElementById('toolRoiBtn');
       const toolEraseBtn = document.getElementById('toolEraseBtn');
       const autoInterpBtn = document.getElementById('autoInterpBtn');
+      const autoTrackHeadBtn = document.getElementById('autoTrackHeadBtn');
+      const autoTrackBallBtn = document.getElementById('autoTrackBallBtn');
       const scanPoseBtn = document.getElementById('scanPoseBtn');
       const clearRoiBtn = document.getElementById('clearRoiBtn');
       const togglePoseBtn = document.getElementById('togglePoseBtn');
@@ -455,60 +530,71 @@
       const downloadVideoBtn = document.getElementById('downloadVideoBtn');
       const saveRecordBtn = document.getElementById('saveRecordBtn');
       const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const exportYoloBtn = document.getElementById('exportYoloBtn');
       const recordsTbody = document.getElementById('recordsTbody');
+      const proMetricsGrid = document.getElementById('proMetricsGrid');
+      const proLockOverlay = document.getElementById('proLockOverlay');
+      const toggleProPreviewBtn = document.getElementById('toggleProPreviewBtn');
+      const unlockProBtn = document.getElementById('unlockProBtn');
 
-      // 狀態變數
-      const STORAGE_KEY = 'swing_tracker_records_v4';
+      const STORAGE_KEY = 'shuikun_swing_records_v2';
       let hasVideo = false;
       let currentFileName = '';
+      let sportMode = '壘球';
+      let handedness = '右打';
+      let drillMode = 'T座';
+      let activeTool = 'head';
+
       let durationSec = 10;
       let startSec = 0;
       let endSec = 10;
       let playbackSpeed = 0.5;
       let isPlaying = false;
       let isReplayingAnalysis = false;
-      let activeTool = 'head';
+      let isProUnlocked = false;
+
+      let showTrail = true;
+      let showPose = true;
+      let showLevel = true;
+      let levelAngleDeg = 0;
+
       let roiBox = null;
       let isDrawingRoi = false;
       let roiStart = null;
       const roiCanvas = document.createElement('canvas');
       const roiCtx = roiCanvas.getContext('2d');
-      let showPose = true;
-      let showTrail = true;
-      let showLevel = true;
-      let levelAngleDeg = 0;
 
-      let sportMode = '壘球';
-      let handedness = '右打';
-      let drillMode = 'T座';
-      let metersPerPx = 0.0022;
-      let isCalibrated = false;
-      let inRangeCount = 0;
-      let peakSpeedKmh = 0;
-      let peakSpeedTime = null;
-      let avgSpeedKmh = 0;
+      let poseModel = null;
+      let poseReady = false;
+      let isScanningPose = false;
 
       const headPoints = new Map();
       const knobPoints = new Map();
       const ballPoints = new Map();
       const poseFrames = new Map();
       const speedByKey = new Map();
-      let poseModel = null;
-      let poseReady = false;
-      let isScanningPose = false;
+
+      let metersPerPx = 0.0022;
+      let isCalibrated = false;
+      let inRangeCount = 0;
+      let peakSpeedKmh = 0;
+      let peakSpeedTime = null;
+      let avgSpeedKmh = 0;
       let attackAngleDeg = null;
       let exitVeloKmh = null;
       let launchAngleDeg = null;
 
       let toastTimer = null;
       function showToast(msg) {
+        if (!toastEl) return;
         toastEl.textContent = msg;
         toastEl.classList.add('show');
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
       }
 
       function showAlert(msg) {
+        if (!alertBanner) return;
         if (!msg) {
           alertBanner.classList.add('hidden');
           alertBanner.textContent = '';
@@ -519,32 +605,125 @@
       }
 
       function timeKey(t) {
-        return Number(t).toFixed(3);
+        return (Math.round(t * 30) / 30).toFixed(3);
+      }
+
+      function clampToTrim(t) {
+        return Math.max(startSec, Math.min(endSec, t));
       }
 
       function isInTrimRange(t) {
         return t >= startSec - 0.005 && t <= endSec + 0.005;
       }
 
-      function clampToTrim(t) {
-        return Math.min(Math.max(t, startSec), endSec);
-      }
-
-      // 修復慢動作重播骨架消失：改為尋找距離 tNow 最近的骨架（容許 0.12s 誤差）
-      function getNearestPose(tNow) {
-        const exact = poseFrames.get(timeKey(tNow));
+      function getNearestPose(targetTime) {
+        if (poseFrames.size === 0) return null;
+        const exact = poseFrames.get(timeKey(targetTime));
         if (exact) return exact;
         let bestLm = null;
-        let bestDiff = 0.12;
+        let bestDiff = 0.16;
         poseFrames.forEach((lm, k) => {
-          const d = Math.abs(parseFloat(k) - tNow);
-          if (d < bestDiff) {
-            bestDiff = d;
+          const diff = Math.abs(parseFloat(k) - targetTime);
+          if (diff < bestDiff) {
+            bestDiff = diff;
             bestLm = lm;
           }
         });
         return bestLm;
       }
+      // 一鍵匯出標準 YOLOv8 訓練資料集（打包成單一 .zip 壓縮檔）
+      // 類別 ID：0 = bat_head (棒頭), 1 = bat_knob (棒尾), 2 = ball (球)
+      exportYoloBtn.addEventListener('click', async () => {
+        if (!hasVideo) {
+          showAlert('請先上傳影片並標記至少 1 格棒頭、棒尾或球，再匯出 YOLO 訓練資料。');
+          return;
+        }
+        if (typeof JSZip === 'undefined') {
+          showAlert('打包元件 (JSZip) 尚未載入完成，請確認網路連線後重新整理再試。');
+          return;
+        }
+        const keySet = new Set();
+        headPoints.forEach((p, k) => { if (isInTrimRange(p.t)) keySet.add(k); });
+        knobPoints.forEach((p, k) => { if (isInTrimRange(p.t)) keySet.add(k); });
+        ballPoints.forEach((p, k) => { if (isInTrimRange(p.t)) keySet.add(k); });
+
+        const keys = Array.from(keySet).sort((a, b) => parseFloat(a) - parseFloat(b));
+        if (keys.length === 0) {
+          showAlert('目前裁切區間內沒有任何標記點，請先標記棒頭、棒尾或球。');
+          return;
+        }
+
+        stopAllPlayback();
+        exportYoloBtn.disabled = true;
+        const origText = exportYoloBtn.textContent;
+        const w = canvas.width || 960;
+        const h = canvas.height || 540;
+        const boxW = Math.min(0.14, 56 / w); // 依比例產生合理的標註框寬
+        const boxH = Math.min(0.18, 56 / h); // 依比例產生合理的標註框高
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = w;
+        offCanvas.height = h;
+        const offCtx = offCanvas.getContext('2d');
+
+        const baseName = (currentFileName || 'swing').replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+        const zip = new JSZip();
+        const imgFolder = zip.folder('images');
+        const lblFolder = zip.folder('labels');
+
+        zip.file('classes.txt', 'bat_head\nbat_knob\nball\n');
+        zip.file(
+          'data.yaml',
+          [
+            'path: .',
+            'train: images',
+            'val: images',
+            'names:',
+            '  0: bat_head',
+            '  1: bat_knob',
+            '  2: ball',
+            ''
+          ].join('\n')
+        );
+
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          const t = parseFloat(k);
+          exportYoloBtn.textContent = `打包中 ${i + 1}/${keys.length}`;
+          await seekAndWait(t);
+          offCtx.drawImage(video, 0, 0, w, h);
+
+          const lines = [];
+          const hp = headPoints.get(k);
+          if (hp) lines.push(`0 ${(hp.x / w).toFixed(6)} ${(hp.y / h).toFixed(6)} ${boxW.toFixed(6)} ${boxH.toFixed(6)}`);
+          const kp = knobPoints.get(k);
+          if (kp) lines.push(`1 ${(kp.x / w).toFixed(6)} ${(kp.y / h).toFixed(6)} ${boxW.toFixed(6)} ${boxH.toFixed(6)}`);
+          const bp = ballPoints.get(k);
+          if (bp) lines.push(`2 ${(bp.x / w).toFixed(6)} ${(bp.y / h).toFixed(6)} ${(boxW * 0.65).toFixed(6)} ${(boxH * 0.65).toFixed(6)}`);
+
+          const fileStem = `${baseName}_t${k.replace('.', '_')}`;
+
+          const jpgBlob = await new Promise((resolve) => offCanvas.toBlob(resolve, 'image/jpeg', 0.92));
+          if (jpgBlob) imgFolder.file(`${fileStem}.jpg`, jpgBlob);
+          lblFolder.file(`${fileStem}.txt`, lines.join('\n') + '\n');
+        }
+
+        exportYoloBtn.textContent = '產生 ZIP 中...';
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const zipUrl = URL.createObjectURL(zipBlob);
+        const za = document.createElement('a');
+        za.href = zipUrl;
+        za.download = `yolo_dataset_${baseName}_${Date.now()}.zip`;
+        document.body.appendChild(za);
+        za.click();
+        za.remove();
+        setTimeout(() => URL.revokeObjectURL(zipUrl), 8000);
+
+        exportYoloBtn.disabled = false;
+        exportYoloBtn.textContent = origText;
+        showToast(`已打包下載 ${keys.length} 組 YOLO 資料 (.zip)`);
+      });
 
       function getSortedInRange(map, maxTime) {
         const arr = [];
@@ -700,144 +879,161 @@
         seg(11, 23, '#cbd5e1', 3);
         seg(12, 24, '#cbd5e1', 3);
         seg(23, 24, '#facc15', 4.5);
-        seg(23, 25, '#e2e8f0', 3.5);
-        seg(25, 27, '#e2e8f0', 3.5);
-        seg(24, 26, '#e2e8f0', 3.5);
-        seg(26, 28, '#e2e8f0', 3.5);
-
-        [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach((idx) => {
-          const p = pt(idx);
-          if (!p) return;
-          ctx.save();
-          ctx.fillStyle = idx === 23 || idx === 24 ? '#facc15' : '#0f172a';
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        });
+        seg(23, 25, '#cbd5e1', 3);
+        seg(25, 27, '#cbd5e1', 3);
+        seg(24, 26, '#cbd5e1', 3);
+        seg(26, 28, '#cbd5e1', 3);
 
         const nose = pt(0);
         if (nose) {
           ctx.save();
-          ctx.strokeStyle = '#f8fafc';
+          ctx.strokeStyle = '#38bdf8';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.arc(nose.x, nose.y, Math.max(10, Math.min(w, h) * 0.025), 0, Math.PI * 2);
+          ctx.arc(nose.x, nose.y, 12, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
       }
 
-      function render(limitTime) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (hasVideo && video.readyState >= 2) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        }
-
-        const tNow = typeof limitTime === 'number' ? limitTime : clampToTrim(video.currentTime || 0);
-        const key = timeKey(tNow);
-
-        // 使用鄰近骨架搜尋，確保慢動作重播不會遺失骨架
-        const lm = getNearestPose(tNow);
-        if (lm) drawBodySkeleton(lm);
-
-        drawLevelGuide();
-
-        if (showTrail) {
-          const heads = getSortedInRange(headPoints, tNow);
-          const knobs = getSortedInRange(knobPoints, tNow);
-          const balls = getSortedInRange(ballPoints, tNow);
-          drawSmoothTrail(knobs, '#a855f7', true, false);
-          drawSmoothTrail(heads, '#f59e0b', false, true);
-          drawSmoothTrail(balls, '#10b981', true, true);
-        }
-
-        const curHead = headPoints.get(key);
-        const curKnob = knobPoints.get(key);
-        const curBall = ballPoints.get(key);
-
-        if (curHead && curKnob) {
-          ctx.save();
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 5;
-          ctx.shadowColor = '#f59e0b';
-          ctx.shadowBlur = 12;
-          ctx.beginPath();
-          ctx.moveTo(curKnob.x, curKnob.y);
-          ctx.lineTo(curHead.x, curHead.y);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        if (curKnob) {
-          ctx.save();
-          ctx.fillStyle = '#a855f7';
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(curKnob.x, curKnob.y, 7.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.font = '800 14px "Noto Sans TC", sans-serif';
-          ctx.fillStyle = '#f3e8ff';
-          ctx.fillText('棒尾', curKnob.x + 11, curKnob.y + 5);
-          ctx.restore();
-        }
-
-        if (curHead) {
-          ctx.save();
-          ctx.fillStyle = '#22d3ee';
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.5;
-          ctx.shadowColor = '#22d3ee';
-          ctx.shadowBlur = 10;
-          ctx.beginPath();
-          ctx.arc(curHead.x, curHead.y, 8.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.shadowBlur = 0;
-          ctx.font = '800 14px "Noto Sans TC", sans-serif';
-          ctx.fillStyle = '#cffafe';
-          ctx.fillText('棒頭', curHead.x + 12, curHead.y + 5);
-          ctx.restore();
-        }
-
-        if (curBall) {
-          ctx.save();
-          ctx.fillStyle = '#10b981';
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.5;
-          ctx.shadowColor = '#10b981';
-          ctx.shadowBlur = 10;
-          ctx.beginPath();
-          ctx.arc(curBall.x, curBall.y, 7.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.shadowBlur = 0;
-          ctx.font = '800 14px "Noto Sans TC", sans-serif';
-          ctx.fillStyle = '#d1fae5';
-          ctx.fillText('球', curBall.x + 11, curBall.y + 5);
-          ctx.restore();
-        }
-
-        if (roiBox && roiBox.w > 10 && roiBox.h > 10) {
-          ctx.save();
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.5;
-          ctx.setLineDash([8, 6]);
-          ctx.strokeRect(roiBox.x, roiBox.y, roiBox.w, roiBox.h);
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.1)';
-          ctx.fillRect(roiBox.x, roiBox.y, roiBox.w, roiBox.h);
-          ctx.setLineDash([]);
-          ctx.font = '700 13px "Noto Sans TC", sans-serif';
-          ctx.fillStyle = '#fef08a';
-          ctx.fillText('關注區域 (只掃描框內打者)', roiBox.x + 6, Math.max(18, roiBox.y - 6));
-          ctx.restore();
-        }
+      function calcAngleDeg(a, b, c) {
+        if (!a || !b || !c) return null;
+        const v1 = { x: a.x - b.x, y: a.y - b.y };
+        const v2 = { x: c.x - b.x, y: c.y - b.y };
+        const m1 = Math.hypot(v1.x, v1.y);
+        const m2 = Math.hypot(v2.x, v2.y);
+        if (m1 < 1e-4 || m2 < 1e-4) return null;
+        const cos = Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / (m1 * m2)));
+        return (Math.acos(cos) * 180) / Math.PI;
       }
+
+      function updateProMetrics(sortedHeads) {
+        // 1. 出棒時間 (從速度達 20% 峰值到峰值時間)
+        let ttc = null;
+        if (peakSpeedTime !== null && peakSpeedKmh > 5) {
+          const launchPt = sortedHeads.find((p) => {
+            const v = speedByKey.get(timeKey(p.t)) || 0;
+            return p.t < peakSpeedTime && v >= peakSpeedKmh * 0.2;
+          });
+          if (launchPt) {
+            const diff = peakSpeedTime - launchPt.t;
+            if (diff > 0.04 && diff < 0.8) ttc = diff;
+          }
+        }
+        document.getElementById('proTimeToContact').innerHTML =
+          ttc !== null ? `${ttc.toFixed(3)} <span class="stat-unit">s</span>` : `-- <span class="stat-unit">s</span>`;
+
+        // 2. 預估飛行距離 & 擊球類型
+        let carryM = null;
+        let battedType = '--';
+        if (exitVeloKmh !== null && launchAngleDeg !== null) {
+          const v = exitVeloKmh / 3.6;
+          const rad = (Math.max(0, Math.min(80, launchAngleDeg)) * Math.PI) / 180;
+          carryM = ((v * v * Math.sin(2 * rad)) / 9.81) * 0.68; // 含簡易空氣阻力修正
+          if (launchAngleDeg < 10) battedType = '滾地球 (GB)';
+          else if (launchAngleDeg < 25) battedType = '平飛球 (LD)';
+          else if (launchAngleDeg < 50) battedType = '飛球 (FB)';
+          else battedType = '高飛沖天炮 (PU)';
+        }
+        document.getElementById('proCarryDist').innerHTML =
+          carryM !== null ? `${carryM.toFixed(0)} <span class="stat-unit">m</span>` : `-- <span class="stat-unit">m</span>`;
+        document.getElementById('proBattedType').textContent = `擊球類型: ${battedType}`;
+
+        // 3. Smash Factor (甜蜜點轉換率)
+        const smash = exitVeloKmh !== null && peakSpeedKmh > 10 ? exitVeloKmh / peakSpeedKmh : null;
+        document.getElementById('proSmashFactor').textContent = smash !== null ? smash.toFixed(2) : '--';
+
+        // 4. Whip Ratio (棒頭 ÷ 棒尾峰值速度)
+        const sortedKnobs = getSortedInRange(knobPoints);
+        let peakKnobKmh = 0;
+        for (let i = 1; i < sortedKnobs.length; i++) {
+          const k0 = sortedKnobs[i - 1];
+          const k1 = sortedKnobs[i];
+          const dt = k1.t - k0.t;
+          if (dt > 0.001) {
+            const v = ((Math.hypot(k1.x - k0.x, k1.y - k0.y) * metersPerPx) / dt) * 3.6;
+            if (v > peakKnobKmh) peakKnobKmh = v;
+          }
+        }
+        const whip = peakKnobKmh > 5 && peakSpeedKmh > 5 ? peakSpeedKmh / peakKnobKmh : null;
+        document.getElementById('proWhipRatio').textContent = whip !== null ? `${whip.toFixed(2)}x` : '--';
+
+        // 5. 骨架進階角度 (前腳膝蓋、軀幹前傾) & 頭部穩定度
+        let leadKneeDeg = null;
+        let trunkLeanDeg = null;
+        let headDriftCm = null;
+        const contactTime = peakSpeedTime !== null ? peakSpeedTime : (startSec + endSec) / 2;
+        const contactLm = getNearestPose(contactTime);
+        if (contactLm) {
+          const isRight = handedness === '右打';
+          const hip = contactLm[isRight ? 23 : 24];
+          const knee = contactLm[isRight ? 25 : 26];
+          const ankle = contactLm[isRight ? 27 : 28];
+          leadKneeDeg = calcAngleDeg(hip, knee, ankle);
+
+          const ls = contactLm[11];
+          const rs = contactLm[12];
+          const lh = contactLm[23];
+          const rh = contactLm[24];
+          if (ls && rs && lh && rh) {
+            const sMidX = (ls.x + rs.x) / 2;
+            const sMidY = (ls.y + rs.y) / 2;
+            const hMidX = (lh.x + rh.x) / 2;
+            const hMidY = (lh.y + rh.y) / 2;
+            trunkLeanDeg = (Math.atan2(Math.abs(sMidX - hMidX) * canvas.width, Math.max(1, (hMidY - sMidY) * canvas.height)) * 180) / Math.PI;
+          }
+        }
+        const poseArr = [];
+        poseFrames.forEach((lm, k) => {
+          const t = parseFloat(k);
+          if (isInTrimRange(t) && lm[0]) poseArr.push({ x: lm[0].x * canvas.width, y: lm[0].y * canvas.height });
+        });
+        if (poseArr.length >= 2) {
+          let maxDistPx = 0;
+          const p0 = poseArr[0];
+          for (const p of poseArr) {
+            const d = Math.hypot(p.x - p0.x, p.y - p0.y);
+            if (d > maxDistPx) maxDistPx = d;
+          }
+          headDriftCm = maxDistPx * metersPerPx * 100;
+        }
+        document.getElementById('proLeadKnee').innerHTML =
+          leadKneeDeg !== null ? `${leadKneeDeg.toFixed(0)} <span class="stat-unit">°</span>` : `-- <span class="stat-unit">°</span>`;
+        document.getElementById('proTrunkLean').innerHTML =
+          trunkLeanDeg !== null ? `${trunkLeanDeg.toFixed(1)} <span class="stat-unit">°</span>` : `-- <span class="stat-unit">°</span>`;
+        document.getElementById('proHeadDrift').innerHTML =
+          headDriftCm !== null ? `${headDriftCm.toFixed(1)} <span class="stat-unit">cm</span>` : `-- <span class="stat-unit">cm</span>`;
+
+        // 6. 20-80 綜合評分
+        let grade = null;
+        if (peakSpeedKmh > 10) {
+          const base = 35 + Math.min(35, (peakSpeedKmh / 120) * 35);
+          const bonus = exitVeloKmh !== null ? Math.min(10, (exitVeloKmh / 150) * 10) : 0;
+          grade = Math.max(20, Math.min(80, Math.round(base + bonus)));
+        }
+        document.getElementById('proScoutGrade').innerHTML =
+          grade !== null ? `${grade} <span class="stat-unit">/ 80</span>` : `-- <span class="stat-unit">/ 80</span>`;
+      }
+
+      function applyProLockUI() {
+        proMetricsGrid.classList.toggle('blur-[4px]', !isProUnlocked);
+        proMetricsGrid.classList.toggle('select-none', !isProUnlocked);
+        proMetricsGrid.classList.toggle('pointer-events-none', !isProUnlocked);
+        proLockOverlay.classList.toggle('hidden', isProUnlocked);
+        toggleProPreviewBtn.textContent = isProUnlocked ? '🔒 恢復付費鎖定預覽' : '🔓 預覽解鎖數據 (Demo)';
+      }
+
+      toggleProPreviewBtn.addEventListener('click', () => {
+        isProUnlocked = !isProUnlocked;
+        applyProLockUI();
+        showToast(isProUnlocked ? '已切換為 Pro 解鎖預覽模式' : '已恢復付費鎖定預覽模式');
+      });
+
+      unlockProBtn.addEventListener('click', () => {
+        isProUnlocked = true;
+        applyProLockUI();
+        showToast('Demo：已解鎖完整球探進階數據');
+      });
 
       function recalculate() {
         const sortedHeads = getSortedInRange(headPoints);
@@ -945,6 +1141,7 @@
             ? `${launchAngleDeg > 0 ? '+' : ''}${launchAngleDeg.toFixed(1)} <span class="stat-unit">°</span>`
             : `-- <span class="stat-unit">°</span>`;
 
+        updateProMetrics(sortedHeads);
         saveRecordBtn.disabled = inRangeCount < 2;
       }
 
@@ -1076,6 +1273,236 @@
         render();
         showToast(`已自動補間 ${added} 格棒頭軌跡`);
       });
+
+      // 純前端輕量追蹤引擎：利用「幀間動態差分 + 速度預測視窗」自動追棒頭與追球
+      const trackCanvasA = document.createElement('canvas');
+      const trackCtxA = trackCanvasA.getContext('2d', { willReadFrequently: true });
+      const trackCanvasB = document.createElement('canvas');
+      const trackCtxB = trackCanvasB.getContext('2d', { willReadFrequently: true });
+      let isTrackingAuto = false;
+
+      function grabTrackFrame(targetCtx, targetCanvas, w, h) {
+        targetCanvas.width = w;
+        targetCanvas.height = h;
+        targetCtx.drawImage(video, 0, 0, w, h);
+        return targetCtx.getImageData(0, 0, w, h).data;
+      }
+
+      function findMotionCentroid(prevData, currData, w, h, predX, predY, radius, brightBias) {
+        const x0 = Math.max(2, Math.floor(predX - radius));
+        const x1 = Math.min(w - 3, Math.ceil(predX + radius));
+        const y0 = Math.max(2, Math.floor(predY - radius));
+        const y1 = Math.min(h - 3, Math.ceil(predY + radius));
+
+        let sumW = 0;
+        let sumX = 0;
+        let sumY = 0;
+        let maxDiff = 0;
+
+        for (let y = y0; y <= y1; y += 2) {
+          for (let x = x0; x <= x1; x += 2) {
+            const idx = (y * w + x) * 4;
+            const dr = Math.abs(currData[idx] - prevData[idx]);
+            const dg = Math.abs(currData[idx + 1] - prevData[idx + 1]);
+            const db = Math.abs(currData[idx + 2] - prevData[idx + 2]);
+            const diff = (dr + dg + db) / 3;
+            if (diff > maxDiff) maxDiff = diff;
+
+            const luma = (currData[idx] + currData[idx + 1] + currData[idx + 2]) / 3;
+            const minDiff = brightBias ? 22 : 20;
+            if (diff > minDiff) {
+              // 球影嚴格偏好高亮白色像素（過濾樹影與背景晃動）
+              if (brightBias && luma < 170) continue;
+              let weight = diff;
+              if (brightBias && luma > 195) weight *= 2.4;
+              if (roiBox && roiBox.w > 10 && roiBox.h > 10) {
+                const origX = (x / w) * canvas.width;
+                const origY = (y / h) * canvas.height;
+                if (
+                  !brightBias &&
+                  (origX < roiBox.x - 40 || origX > roiBox.x + roiBox.w + 40 || origY < roiBox.y - 40 || origY > roiBox.y + roiBox.h + 40)
+                ) {
+                  continue;
+                }
+              }
+              sumW += weight;
+              sumX += x * weight;
+              sumY += y * weight;
+            }
+          }
+        }
+
+        if (sumW < (brightBias ? 90 : 280) || maxDiff < 20) return null;
+        return { x: sumX / sumW, y: sumY / sumW, confidence: Math.min(1, sumW / 2500) };
+      }
+
+      // 專抓「離手腕最遠的高動態棒頭邊緣」，避免被身體／背部的移動吸走
+      function findFarthestBatTip(prevData, currData, w, h, predX, predY, radius, wristX, wristY, shoulderX, shoulderY) {
+        const x0 = Math.max(2, Math.floor(predX - radius));
+        const x1 = Math.min(w - 3, Math.ceil(predX + radius));
+        const y0 = Math.max(2, Math.floor(predY - radius));
+        const y1 = Math.min(h - 3, Math.ceil(predY + radius));
+
+        const candidates = [];
+        for (let y = y0; y <= y1; y += 2) {
+          for (let x = x0; x <= x1; x += 2) {
+            const idx = (y * w + x) * 4;
+            const dr = Math.abs(currData[idx] - prevData[idx]);
+            const dg = Math.abs(currData[idx + 1] - prevData[idx + 1]);
+            const db = Math.abs(currData[idx + 2] - prevData[idx + 2]);
+            const diff = (dr + dg + db) / 3;
+            if (diff < 22) continue;
+
+            // 若有肩膀座標，排除身體軀幹核心區域避免被背部/腰部吸走
+            if (shoulderX !== null && shoulderY !== null) {
+              const dBody = Math.hypot(x - shoulderX, y - shoulderY);
+              if (dBody < radius * 0.55) continue;
+            }
+
+            // 計算離手腕距離；沒有骨架時則以離預測點方向為主
+            const dWrist = wristX !== null && wristY !== null ? Math.hypot(x - wristX, y - wristY) : 0;
+            const dPred = Math.hypot(x - predX, y - predY);
+            if (dPred > radius) continue;
+
+            const score = diff * (1 + dWrist / Math.max(12, radius));
+            candidates.push({ x, y, dWrist, score });
+          }
+        }
+
+        if (candidates.length < 3) return null;
+        // 取距離手腕最遠的前 15% 高動態點做平均，得到穩定棒頭位置
+        candidates.sort((a, b) => (wristX !== null ? b.dWrist - a.dWrist : b.score - a.score));
+        const topN = Math.max(2, Math.min(12, Math.ceil(candidates.length * 0.15)));
+        let sx = 0;
+        let sy = 0;
+        for (let i = 0; i < topN; i++) {
+          sx += candidates[i].x;
+          sy += candidates[i].y;
+        }
+        return { x: sx / topN, y: sy / topN };
+      }
+
+      async function runAutoTrack(mode) {
+        if (!hasVideo) {
+          showAlert('請先上傳打擊影片再使用自動追蹤。');
+          return;
+        }
+        if (isTrackingAuto) return;
+
+        const targetMap = mode === 'ball' ? ballPoints : headPoints;
+        const label = mode === 'ball' ? '球' : '棒頭';
+        const btn = mode === 'ball' ? autoTrackBallBtn : autoTrackHeadBtn;
+        const origText = btn.textContent;
+
+        const seedPoints = getSortedInRange(targetMap);
+        if (seedPoints.length === 0) {
+          showAlert(`請先在目前畫格手動點 1 個「${label}」作為追蹤起點！`);
+          return;
+        }
+
+        stopAllPlayback();
+        showAlert('');
+        isTrackingAuto = true;
+        btn.disabled = true;
+
+        const scale = Math.min(1, 320 / Math.max(1, canvas.width));
+        const tw = Math.max(160, Math.round(canvas.width * scale));
+        const th = Math.max(90, Math.round(canvas.height * scale));
+        const step = 1 / 20; // 20 FPS 兼顧手機流暢度與動態捕捉
+        const maxSteps = mode === 'ball' ? 18 : 24;
+
+        const startPt = seedPoints[seedPoints.length - 1];
+        let currX = startPt.x * scale;
+        let currY = startPt.y * scale;
+        let vx = 0;
+        let vy = 0;
+        if (seedPoints.length >= 2) {
+          const prevSeed = seedPoints[seedPoints.length - 2];
+          const dtSeed = Math.max(0.01, startPt.t - prevSeed.t);
+          vx = ((startPt.x - prevSeed.x) * scale) / dtSeed;
+          vy = ((startPt.y - prevSeed.y) * scale) / dtSeed;
+        }
+
+        await seekAndWait(startPt.t);
+        let prevData = grabTrackFrame(trackCtxA, trackCanvasA, tw, th);
+        let added = 0;
+        let missCount = 0;
+
+        for (let i = 1; i <= maxSteps; i++) {
+          const t = startPt.t + i * step;
+          if (t > endSec) break;
+          await seekAndWait(t);
+          const currData = grabTrackFrame(trackCtxB, trackCanvasB, tw, th);
+
+          const predX = currX + vx * step;
+          const predY = currY + vy * step;
+          const searchRadius = mode === 'ball' ? 42 : 56;
+
+          let hit = null;
+          if (mode === 'ball') {
+            hit = findMotionCentroid(prevData, currData, tw, th, predX, predY, searchRadius, true);
+          } else {
+            const lm = getNearestPose(t);
+            let wristX = null;
+            let wristY = null;
+            let shoulderX = null;
+            let shoulderY = null;
+            if (lm) {
+              const wristIdx = handedness === '右打' ? 15 : 16;
+              const wp = lm[wristIdx];
+              const ls = lm[11];
+              const rs = lm[12];
+              if (wp && wp.visibility > 0.25) {
+                wristX = wp.x * tw;
+                wristY = wp.y * th;
+              }
+              if (ls && rs) {
+                shoulderX = ((ls.x + rs.x) / 2) * tw;
+                shoulderY = ((ls.y + rs.y) / 2) * th;
+              }
+            }
+            hit = findFarthestBatTip(prevData, currData, tw, th, predX, predY, searchRadius, wristX, wristY, shoulderX, shoulderY);
+          }
+
+          if (hit) {
+            const newVx = (hit.x - currX) / step;
+            const newVy = (hit.y - currY) / step;
+            // 平滑速度預測避免單格雜訊跳飛
+            vx = vx * 0.35 + newVx * 0.65;
+            vy = vy * 0.35 + newVy * 0.65;
+            currX = hit.x;
+            currY = hit.y;
+            missCount = 0;
+
+            const k = timeKey(t);
+            targetMap.set(k, {
+              t: parseFloat(k),
+              x: currX / scale,
+              y: currY / scale
+            });
+            added++;
+          } else {
+            missCount++;
+            currX = predX;
+            currY = predY;
+            if (missCount >= 4) break;
+          }
+
+          prevData = currData;
+          btn.textContent = `追蹤中 ${Math.round((i / maxSteps) * 100)}%`;
+        }
+
+        isTrackingAuto = false;
+        btn.disabled = false;
+        btn.textContent = origText;
+        recalculate();
+        updateTimeUI();
+        render(clampToTrim(video.currentTime || startPt.t));
+        showToast(added > 0 ? `已自動追蹤 ${added} 格${label}軌跡（可用橡皮擦微調）` : `未偵測到明顯移動的${label}，請嘗試手動多點 1 格`);
+      }
+
+      autoTrackHeadBtn.addEventListener('click', () => runAutoTrack('head'));
+      autoTrackBallBtn.addEventListener('click', () => runAutoTrack('ball'));
 
       toggleTrailBtn.addEventListener('click', () => {
         showTrail = !showTrail;
@@ -1549,7 +1976,16 @@
           avgKmh: avgSpeedKmh.toFixed(1),
           attackAngle: attackAngleDeg !== null ? attackAngleDeg.toFixed(1) : '--',
           exitVelo: exitVeloKmh !== null ? `${exitVeloKmh.toFixed(1)} km/h` : '--',
-          launchAngle: launchAngleDeg !== null ? `${launchAngleDeg.toFixed(1)}°` : '--'
+          launchAngle: launchAngleDeg !== null ? `${launchAngleDeg.toFixed(1)}°` : '--',
+          timeToContact: document.getElementById('proTimeToContact').textContent.replace(' s', '').trim(),
+          carryDist: document.getElementById('proCarryDist').textContent.replace(' m', '').trim(),
+          battedType: document.getElementById('proBattedType').textContent.replace('擊球類型: ', '').trim(),
+          smashFactor: document.getElementById('proSmashFactor').textContent.trim(),
+          whipRatio: document.getElementById('proWhipRatio').textContent.trim(),
+          leadKnee: document.getElementById('proLeadKnee').textContent.replace(' °', '').trim(),
+          trunkLean: document.getElementById('proTrunkLean').textContent.replace(' °', '').trim(),
+          headDrift: document.getElementById('proHeadDrift').textContent.replace(' cm', '').trim(),
+          scoutGrade: document.getElementById('proScoutGrade').textContent.replace(' / 80', '').trim()
         });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(arr.slice(0, 50)));
         renderRecords();
@@ -1566,21 +2002,134 @@
           showToast('目前沒有可匯出的紀錄');
           return;
         }
-        const header = '時間,檔名,球種,模式,打擊慣用手,棒長(吋),視角,峰值速度(km/h),平均速度(km/h),攻擊仰角(°),擊球初速,擊球仰角\n';
+        const now = new Date();
+        const exportTime = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const peakNums = arr.map((r) => parseFloat(r.peakKmh)).filter((n) => !Number.isNaN(n));
+        const maxPeak = peakNums.length ? Math.max(...peakNums).toFixed(1) : '--';
+        const avgPeak = peakNums.length ? (peakNums.reduce((a, b) => a + b, 0) / peakNums.length).toFixed(1) : '--';
+        const gradeNums = arr.map((r) => parseFloat(r.scoutGrade)).filter((n) => !Number.isNaN(n));
+        const bestGrade = gradeNums.length ? Math.max(...gradeNums) : '--';
+
+        const banner = [
+          '=== 棒球／壘球 打擊球探分析報告 (SCOUTING REPORT) ===',
+          `匯出時間,${exportTime},總紀錄筆數,${arr.length}`,
+          `最佳峰值速度(km/h),${maxPeak},平均峰值速度(km/h),${avgPeak},最高球探評分(20-80),${bestGrade}`,
+          '========================================================================',
+          ''
+        ].join('\n');
+
+        const header = '時間,檔名,球種,模式,慣用手,棒長(吋),視角,峰值速度(km/h),平均速度(km/h),攻擊仰角(°),擊球初速,擊球仰角,出棒時間(s),預估距離(m),擊球類型,Smash轉換率,鞭甩比,前腳膝蓋角(°),軀幹前傾角(°),頭部穩定度(cm),球探評分(20-80)\n';
         const rows = arr
-          .map((r) => `${r.date},"${r.file}",${r.sport},${r.drillMode || 'T座'},${r.handedness},${r.batInches},側拍,${r.peakKmh},${r.avgKmh},${r.attackAngle},${r.exitVelo},${r.launchAngle}`)
+          .map((r) => [
+            r.date,
+            `"${(r.file || '').replace(/"/g, '""')}"`,
+            r.sport,
+            r.drillMode || 'T座',
+            r.handedness,
+            r.batInches,
+            '側拍',
+            r.peakKmh,
+            r.avgKmh,
+            r.attackAngle,
+            r.exitVelo,
+            r.launchAngle,
+            r.timeToContact || '--',
+            r.carryDist || '--',
+            r.battedType || '--',
+            r.smashFactor || '--',
+            r.whipRatio || '--',
+            r.leadKnee || '--',
+            r.trunkLean || '--',
+            r.headDrift || '--',
+            r.scoutGrade || '--'
+          ].join(','))
           .join('\n');
-        const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+
+        const blob = new Blob(['\uFEFF' + banner + header + rows], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `swing_records_${Date.now()}.csv`;
+        a.download = `scouting_report_${Date.now()}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-        showToast('已匯出中文 CSV 報表');
+        showToast('已匯出球探報告 CSV');
       });
+
+      function render(limitTime) {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        if (hasVideo && video.readyState >= 2) {
+          ctx.drawImage(video, 0, 0, w, h);
+        } else {
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        const tNow = typeof limitTime === 'number' ? limitTime : clampToTrim(video.currentTime || 0);
+        const key = timeKey(tNow);
+
+        // 繪製水平線參考
+        drawLevelGuide();
+
+        // 繪製關注區域 (ROI)
+        if (roiBox && roiBox.w > 2 && roiBox.h > 2) {
+          ctx.save();
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([8, 5]);
+          ctx.strokeRect(roiBox.x, roiBox.y, roiBox.w, roiBox.h);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
+          ctx.fillRect(roiBox.x, roiBox.y, roiBox.w, roiBox.h);
+          ctx.restore();
+        }
+
+        // 繪製骨架 (使用鄰近補齊避免慢動作重播消失)
+        const lm = getNearestPose(tNow);
+        if (lm) drawBodySkeleton(lm);
+
+        // 繪製漸進軌跡線
+        if (showTrail) {
+          const heads = getSortedInRange(headPoints, tNow);
+          const knobs = getSortedInRange(knobPoints, tNow);
+          const balls = getSortedInRange(ballPoints, tNow);
+          drawSmoothTrail(heads, '#f59e0b', false, true);
+          drawSmoothTrail(knobs, '#a855f7', true, false);
+          drawSmoothTrail(balls, '#10b981', true, false);
+        }
+
+        // 繪製當下標記點
+        const hp = headPoints.get(key);
+        if (hp) {
+          ctx.save();
+          ctx.fillStyle = '#22d3ee';
+          ctx.beginPath();
+          ctx.arc(hp.x, hp.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        const kp = knobPoints.get(key);
+        if (kp) {
+          ctx.save();
+          ctx.fillStyle = '#a855f7';
+          ctx.beginPath();
+          ctx.arc(kp.x, kp.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        const bp = ballPoints.get(key);
+        if (bp) {
+          ctx.save();
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
 
       renderRecords();
       render(0);
@@ -1588,4 +2137,3 @@
   </script>
 </body>
 </html>
-```
